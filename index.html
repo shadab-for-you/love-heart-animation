@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>For You</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const PH = [ "Te amo", "Je t'aime", "Ti amo", "Ich liebe dich", "Eu te amo", "愛してる", "사랑해", "Seni seviyorum", "Я тебя люблю", "Я тебе кохаю", "Aku cinta kamu", "Mahal kita", "Nakupenda", "मुझे तुमसे प्यार है", "我爱你", "Ik hou van jou", "Kocham cię", "Σ' αγαπώ", "Jag älskar dig", "Anh yêu em", "ฉันรักเธอ", "أحبك", "دوستت دارم", "مجھے تم سے محبت ہے", "আমি তোমাকে ভালোবাসি", "நான் உன்னை காதலிக்கிறேன்", "నేను నిన్ను ప్రేమిస్తున్నాను", "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു", "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ", "હું તને પ્રેમ કરું છું", "म तिमीलाई माया गर्छु", "මම ඔබට ආදරෙයි", "ខ្ញុំស្រលាញ់អ្នក", "Saya cintakan awak", "Би чамд хайртай", "Мен сені сүйемін", "Seni sevaman", "Səni sevirəm", "მიყვარხარ", "Ես քեզ սիրում եմ", "Szeretlek", "Miluji tě", "Ľúbim ťa", "Te iubesc", "Обичам те", "Волим те", "Volim te", "Ljubim te", "Të dua", "Те сакам", "Aš tave myliu", "Es tevi mīlu", "Ma armastan sind", "Minä rakastan sinua", "Jeg elsker dig", "Jeg elsker deg", "Ég elska þig", "Tá grá agam duit", "Rwy'n dy garu di", "T'estimo", "Maite zaitut", "Ek is lief vir jou", "Ngiyakuthanda", "Mo nifẹ rẹ", "Waan ku jeclahay", "Aloha au iā 'oe", "Mi amas vin","مجھے تم سے پیار ہے","زه تا سره مینه لرم", "Mwen renmen w", "Te quiero"];
+const COLORS = ["#ff3b4e","#ff4d6d","#ff5a5f","#ff6b81","#ff8fa3","#e6284f","#ff5a3d","#ff9db1"];
+let bag = [], love = null;
+const CURSIVE = '"Great Vibes","Dancing Script","Brush Script MT","Segoe Script",cursive';
+function take() {
+  if (!bag.length) { bag = PH.map((_, i) => i).sort(() => Math.random() - .5); }
+  return bag.pop();
+}
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let W, H, items = [], f, S, cx, topY, halfW, start = performance.now();
+const END = 13.5;
+const FONT = s => `bold ${s}px "Segoe UI","Noto Sans","Noto Sans CJK JP","Noto Sans KR","Noto Sans Thai","Noto Sans Devanagari",Roboto,Arial,sans-serif`;
+
+/* Heart: two round lobes + straight sides meeting in a sharp tip.
+   u = -1..1 (across), v = 0..TV (downwards) */
+const R = 0.6, CX = 0.4, TV = 1.75, CV = 0.7;
+const A = CX*CX + (TV - R)*(TV - R) - R*R;
+function hull(u, v, sg) {
+  const Dx = sg*CX, Dy = R - TV, Qx = u, Qy = v - TV;
+  let t = (Qx*Dx + Qy*Dy)/A; t = Math.max(0, Math.min(1, t));
+  const x = Qx - t*Dx, y = Qy - t*Dy;
+  return x*x + y*y <= t*t*R*R;
+}
+const inside = (u, v) =>
+  (u-CX)*(u-CX) + (v-R)*(v-R) <= R*R || (u+CX)*(u+CX) + (v-R)*(v-R) <= R*R || hull(u, v, 1) || hull(u, v, -1);
+
+function depthOf(u, v) {
+  let lo = 0.05, hi = 1;
+  for (let i = 0; i < 18; i++) {
+    const k = (lo + hi)/2;
+    if (inside(u/k, CV + (v - CV)/k)) hi = k; else lo = k;
+  }
+  return 1 - hi;
+}
+
+function build() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  W = innerWidth; H = innerHeight;
+  cv.width = W*dpr; cv.height = H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  S = Math.min(W*0.96, H*0.9);
+  halfW = S/2; cx = W/2;
+  topY = H/2 - TV*halfW/2;
+  f = Math.max(7, Math.min(14, S/41));
+  ctx.font = `100px ${CURSIVE}`;
+  const mw = ctx.measureText("I love you").width || 330;
+  const lsz = Math.min(100*halfW*1.2/mw, halfW*0.6);
+  love = { y: topY + 0.78*halfW, size: lsz, holeW: mw*lsz/100 + f*1.6, holeH: lsz + f*1.2 };
+  const rowH = f*1.25, d = rowH/2/halfW;
+  const holeU = love.holeW/2/halfW;
+  const cut = (segs, y) => {
+    if (Math.abs(y - love.y) >= love.holeH/2 + rowH*0.5) return segs;
+    const out = [];
+    for (const [a, b] of cut(segs, y)) {
+      if (b < -holeU || a > holeU) { out.push([a, b]); continue; }
+      if (a < -holeU) out.push([a, -holeU]);
+      if (b > holeU) out.push([holeU, b]);
+    }
+    return out;
+  };
+  const sizes = [0.6, 0.7, 0.85, 1, 1, 1.15, 1.3];
+  items = []; bag = [];
+  for (let y = topY + rowH*0.42; y < topY + (TV - 0.004)*halfW; y += rowH) {
+    const v = (y - topY)/halfW;
+    const segs = []; let s0 = null;
+    for (let u = -1.05; u <= 1.05; u += 0.002) {
+      const ok = inside(u, v) && inside(u, v - d*0.7) && inside(u, v + d*0.7);
+      if (ok && s0 === null) s0 = u;
+      if ((!ok || u > 1.049) && s0 !== null) { segs.push([s0, u]); s0 = null; }
+    }
+    for (const [a, b] of segs) {
+      const x0 = cx + a*halfW + f*0.12, x1 = cx + b*halfW - f*0.12, avail = x1 - x0;
+      if (avail < f*0.8) continue;
+      const gap0 = f*0.7, row = [], pool = avail < f*7 ? [0.42, 0.5, 0.6] : sizes; let sum = 0, fails = 0;
+      while (fails < 45) {
+        const i = take(), sz = f*pool[Math.floor(Math.random()*pool.length)];
+        ctx.font = FONT(sz);
+        const w = ctx.measureText(PH[i]).width;
+        const add = w + (row.length ? gap0 : 0);
+        if (sum + add <= avail) { row.push({i, sz, w}); sum += add; fails = 0; } else { fails++; bag.unshift(i); }
+      }
+      if (!row.length) continue;
+      const extra = avail - sum;
+      const gap = row.length > 1 ? gap0 + extra/(row.length-1) : 0;
+      let x = row.length > 1 ? x0 : x0 + extra/2;
+      for (const r of row) {
+        const tx = x + r.w/2;
+        const uu = (tx - cx)/halfW;
+        const dep = depthOf(uu, v);
+        const th = Math.atan2(uu, CV - v);
+        const key = ((th + 2*Math.PI) % (2*Math.PI))/(2*Math.PI);
+        const t = dep < 0.3 ? 0.6 + 6*key + Math.random()*0.5
+                            : 4.5 + 8*Math.min(1, (dep - 0.3)/0.5) + Math.random()*1.6;
+        items.push({ t: PH[r.i], sz: r.sz, tx, ty: y, show: Math.min(t, END - 1),
+          col: COLORS[Math.floor(Math.random()*COLORS.length)], hot: Math.random() < 0.08 });
+        x += r.w + gap;
+      }
+    }
+  }
+  items.push({ t: "♥", sz: f*0.9, tx: cx, ty: topY + (TV - 0.04)*halfW, show: END - 2, col: "#ff2d55", hot: false });
+}
+
+function frame(now) {
+  const t = (now - start)/1000;
+  const cy = topY + TV*halfW/2;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const g = Math.min(1, t/END);
+  const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, S*0.7);
+  gr.addColorStop(0, `rgba(255,40,90,${0.14*g})`); gr.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  const beat = t > END ? 1 + 0.03*Math.pow(Math.max(0, Math.sin((t - END)*2*Math.PI/1.3)), 6) : 1;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const it of items) {
+    const age = t - it.show;
+    if (age < 0) continue;
+    const a = Math.min(1, age/0.8);
+    const flash = Math.max(0, 1 - age/1.2);
+    ctx.font = FONT(it.sz*beat);
+    ctx.globalAlpha = a*0.92;
+    ctx.shadowColor = it.col; ctx.shadowBlur = 9;
+    ctx.fillStyle = (it.hot && age > 1.2) ? "#ffe3ea" : it.col;
+    const x = cx + (it.tx - cx)*beat, y = cy + (it.ty - cy)*beat;
+    ctx.fillText(it.t, x, y);
+    if (flash > 0) { ctx.globalAlpha = flash*0.8; ctx.fillStyle = "#fff"; ctx.shadowBlur = 0; ctx.fillText(it.t, x, y); }
+  }
+  const la = Math.min(1, Math.max(0, (t - 9)/2));
+  if (la > 0 && love) {
+    ctx.font = `${love.size*beat}px ${CURSIVE}`;
+    ctx.globalAlpha = la;
+    ctx.shadowColor = "#ff2d55"; ctx.shadowBlur = 16 + 6*Math.sin(t*2.2);
+    ctx.fillStyle = "#fff1f4";
+    ctx.textBaseline = "alphabetic";
+    const m = ctx.measureText("I love you");
+    const asc = m.actualBoundingBoxAscent || love.size*0.5, desc = m.actualBoundingBoxDescent || 0;
+    const lf = m.actualBoundingBoxLeft ?? m.width/2, rt = m.actualBoundingBoxRight ?? m.width/2;
+    ctx.fillText("I love you", cx - (rt - lf)/2, cy + (love.y - cy)*beat + (asc - desc)/2);
+    ctx.textBaseline = "middle";
+  }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", build);
+cv.addEventListener("click", () => { start = performance.now(); build(); });
+const fontReady = (document.fonts && document.fonts.load) ? document.fonts.load('40px "Great Vibes"') : Promise.resolve();
+Promise.race([fontReady, new Promise(r => setTimeout(r, 1500))]).catch(() => {}).then(() => {
+  start = performance.now(); build(); requestAnimationFrame(frame);
+});
+</script>
+</body>
+</html>
